@@ -69,7 +69,7 @@ export const Codes = {
   InternalServerError: 500,
   NotImplemented: 501,
   ServiceUnavailable: 503,
-};
+}
 
 export interface Response extends APIGatewayProxyResult {
 }
@@ -80,7 +80,7 @@ export const DefaultResponse: Response = {
     "Content-Type": "application/json",
     "Access-Control-Allow-Origin": "*",
   },
-  body: '{}, message',
+  body: '{}',
 }
 const CreateResponse = (statusCode:number, body: any, message?: string, error?: string): Response => {
   log.dend('CreateResponse ' + statusCode + ' - ' + JSON.stringify(body));
@@ -193,6 +193,7 @@ export const checkObjective = (o: Objective): Objective => {
       IsShowingCheckedMedicine: Boolean(o.IsShowingCheckedMedicine ?? false),
       IsShowingCheckedExercise: Boolean(o.IsShowingCheckedExercise ?? false),
       Tags: Array.isArray(o.Tags) ? o.Tags.map(String) : [],
+      CreatedAt: String(o.CreatedAt ?? new Date().toISOString()),
     }
   )
 }
@@ -200,46 +201,49 @@ export const checkObjective = (o: Objective): Objective => {
 
 
 export const checkItem = (i: Item): Item => {
-  // const NumberToStringMap = [
-  //   ItemType.Step,      // 0
-  //   ItemType.Wait,      // 1
-  //   ItemType.Question,  // 2
-  //   ItemType.Note,      // 3
-  //   ItemType.Location,  // 4
-  //   ItemType.Divider,   // 5
-  //   ItemType.Grocery,   // 6
-  //   ItemType.Medicine,  // 7
-  //   ItemType.Exercise,  // 8
-  //   ItemType.Link,      // 9
-  //   ItemType.ItemFake,  // 10
-  //   ItemType.Image,     // 11
-  //   ItemType.House      // 12
-  // ];
-  // const typeValue = (() => {
-  //   if (typeof i.Type === 'string' && i.Type in ItemType) {
-  //     return i.Type as ItemType;
-  //   }
+  // transform number to strings for old items
+  const NumberToStringMap = [
+    ItemType.Step,      // 0
+    ItemType.Wait,      // 1
+    ItemType.Question,  // 2
+    ItemType.Note,      // 3
+    ItemType.Location,  // 4
+    ItemType.Divider,   // 5
+    ItemType.Grocery,   // 6
+    ItemType.Medicine,  // 7
+    ItemType.Exercise,  // 8
+    ItemType.Link,      // 9
+    ItemType.ItemFake,  // 10
+    ItemType.Image,     // 11
+    ItemType.House,     // 12
+    ItemType.Review,    // 13
+  ];
+  const typeValue = (() => {
+    if (typeof i.Type === 'string' && i.Type in ItemType) {
+      return i.Type as ItemType;
+    }
 
-  //   if (typeof i.Type === 'number' && NumberToStringMap[i.Type]) {
-  //     return NumberToStringMap[i.Type];
-  //   }
+    if (typeof i.Type === 'number' && NumberToStringMap[i.Type]) {
+      return NumberToStringMap[i.Type];
+    }
 
-  //   return ItemType.Note;
-  // })();
+    return ItemType.Note;
+  })();
 
   const base: Item = {
     ItemId: String(i.ItemId ?? ''),
     UserIdObjectiveId: String(i.UserIdObjectiveId ?? ''),
-    Type: Number.isInteger(i.Type) ? i.Type : ItemType.Note,//typeValue,
+    Type: typeValue,
     Pos: Number(i.Pos ?? 0),
     LastModified: String(i.LastModified ?? new Date().toISOString()),
+    Title: String(i.Title ?? ''),
+    CreatedAt: String(i.CreatedAt ?? new Date().toISOString()),
   };
 
   switch (base.Type) {
     case ItemType.Step:
       return {
         ...base,
-        Title: String((i as Step).Title ?? ''),
         Done: Boolean((i as Step).Done ?? false),
         Importance: Number((i as Step).Importance ?? StepImportance.None),
         AutoDestroy: Boolean((i as Step).AutoDestroy ?? false),
@@ -248,13 +252,13 @@ export const checkItem = (i: Item): Item => {
     case ItemType.Wait:
       return {
         ...base,
-        Title: String((i as Wait).Title ?? ''),
       } as Wait;
 
     case ItemType.Note:
       return {
         ...base,
         Text: String((i as Note).Text ?? ''),
+        IsShowing: Boolean((i as Note).IsShowing ?? false),
       } as Note;
 
     case ItemType.Question:
@@ -267,7 +271,6 @@ export const checkItem = (i: Item): Item => {
     case ItemType.Location:
       return {
         ...base,
-        Title: String((i as Location).Title ?? ''),
         Url: String((i as Location).Url ?? ''),
         IsShowingMap: Boolean((i as Location).IsShowingMap ?? false),
       } as Location;
@@ -275,14 +278,12 @@ export const checkItem = (i: Item): Item => {
     case ItemType.Divider:
       return {
         ...base,
-        Title: String((i as Divider).Title ?? ''),
         IsOpen: Boolean((i as Divider).IsOpen ?? false),
       } as Divider;
 
     case ItemType.Grocery:
       return {
         ...base,
-        Title: String((i as Grocery).Title ?? ''),
         IsChecked: Boolean((i as Grocery).IsChecked ?? false),
         Quantity: Number((i as Grocery).Quantity ?? 0),
         Unit: String((i as Grocery).Unit ?? ''),
@@ -292,7 +293,6 @@ export const checkItem = (i: Item): Item => {
     case ItemType.Medicine:
       return {
         ...base,
-        Title: String((i as Medicine).Title ?? ''),
         IsChecked: Boolean((i as Medicine).IsChecked ?? false),
         Quantity: Number((i as Medicine).Quantity ?? 0),
         Unit: String((i as Medicine).Unit ?? ''),
@@ -303,15 +303,16 @@ export const checkItem = (i: Item): Item => {
     case ItemType.Exercise:
       return {
         ...base,
-        Title: String((i as Exercise).Title ?? ''),
         IsDone: Boolean((i as Exercise).IsDone ?? false),
         Reps: Number((i as Exercise).Reps ?? 0),
         Series: Number((i as Exercise).Series ?? 0),
         MaxWeight: String((i as Exercise).MaxWeight ?? ''),
         Description: String((i as Exercise).Description ?? ''),
         Weekdays: Array.isArray((i as Exercise).Weekdays)
-          ? (i as Exercise).Weekdays.map(Number)
-          : [],
+        ? (i as Exercise).Weekdays.filter(
+            (d): d is Weekdays => Object.values(Weekdays).includes(d as Weekdays)
+          )
+        : [],
         LastDone: String((i as Exercise).LastDone ?? ''),
         BodyImages: Array.isArray((i as Exercise).BodyImages)
           ? (i as Exercise).BodyImages.map(String)
@@ -321,14 +322,12 @@ export const checkItem = (i: Item): Item => {
     case ItemType.Link:
       return {
         ...base,
-        Title: String((i as Link).Title ?? ''),
         Link: String((i as Link).Link ?? ''),
       } as Link;
 
     case ItemType.Image:
       return {
         ...base,
-        Title: String((i as Image).Title ?? ''),
         Name: String((i as Image).Name ?? ''),
         Size: Number((i as Image).Size ?? 0),
         Width: Number((i as Image).Width ?? 0),
@@ -339,7 +338,6 @@ export const checkItem = (i: Item): Item => {
     case ItemType.House:
       return {
         ...base,
-        Title: String((i as House).Title ?? ''),
         Listing: String((i as House).Listing ?? ''),
         MapLink: String((i as House).MapLink ?? ''),
         MeterSquare: String((i as House).MeterSquare ?? ''),
@@ -350,6 +348,14 @@ export const checkItem = (i: Item): Item => {
         Details: String((i as House).Details ?? ''),
         Attention: String((i as House).Attention ?? ''),
       } as House;
+
+    case ItemType.Review:
+      return {
+        ...base,
+        Description: String((i as Review).Description ?? ''),
+        Rating: String((i as Review).Rating ?? ''),
+        IsCurrentChoise: Boolean((i as Review).IsCurrentChoise ?? false),
+      } as Review;
 
     case ItemType.ItemFake:
       return { ...base } as Item;
@@ -364,6 +370,7 @@ export interface ObjectivesList{
   Items?: Item[],
   DeleteObjectives?: Objective[],
   DeleteItems?: Item[],
+  LastModified?: string,
 }
 
 export interface Objective {
@@ -375,6 +382,7 @@ export interface Objective {
   IsArchived: boolean,
   IsLocked: boolean,
   LastModified: string,
+  CreatedAt: string,
   Pos: number,
   IsShowing: boolean,
   IsShowingCheckedGrocery?: boolean,
@@ -393,6 +401,7 @@ export const DefaultObjective:Objective = {
   IsArchived: false,
   IsLocked: false,
   LastModified: '',
+  CreatedAt: '',
   Pos: 0,
   IsShowing: true,
   IsShowingCheckedGrocery: true,
@@ -434,22 +443,22 @@ export interface ImageInfo {
 }
 export interface PresignedUrl { url: string }
 
-export enum ItemType{ Step, Wait, Question, Note, Location, Divider, Grocery, Medicine, Exercise, Link, ItemFake, Image, House }
-// export enum ItemType {
-//   Step = 'Step',
-//   Wait = 'Wait',
-//   Question = 'Question',
-//   Note = 'Note',
-//   Location = 'Location',
-//   Divider = 'Divider',
-//   Grocery = 'Grocery',
-//   Medicine = 'Medicine',
-//   Exercise = 'Exercise',
-//   Link = 'Link',
-//   ItemFake = 'ItemFake',
-//   Image = 'Image',
-//   House = 'House'
-// }
+export enum ItemType {
+  Step = 'Step',
+  Wait = 'Wait',
+  Question = 'Question',
+  Note = 'Note',
+  Location = 'Location',
+  Divider = 'Divider',
+  Grocery = 'Grocery',
+  Medicine = 'Medicine',
+  Exercise = 'Exercise',
+  Link = 'Link',
+  ItemFake = 'ItemFake',
+  Image = 'Image',
+  House = 'House',
+  Review = 'Review',
+}
 
 export interface Item {
   ItemId: string,
@@ -457,6 +466,8 @@ export interface Item {
   Type: ItemType,
   Pos: number,
   LastModified: string,
+  Title: string,
+  CreatedAt: string,
 }
 export const DefaultItem: Item = {
   ItemId: '',
@@ -464,6 +475,8 @@ export const DefaultItem: Item = {
   Type: ItemType.Step,
   Pos: 0,
   LastModified: '',
+  Title: '',
+  CreatedAt: '',
 }
 
 export enum StepImportance {
@@ -479,33 +492,31 @@ export enum StepImportance {
   LadybugGreen,
 }
 export interface Step extends Item {
-  Title: string,
   Done: boolean,
   Importance: StepImportance,
   AutoDestroy: boolean,
 }
 export const DefaultStep: Step = {
   ...DefaultItem,
-  Title: '',
   Done: false,
   Importance: StepImportance.None,
   AutoDestroy: false,
 }
 
 export interface Wait extends Item {
-  Title: string,
 }
 export const DefaultWait: Wait = {
   ...DefaultItem,
-  Title: '',
 }
 
 export interface Note extends Item {
   Text: string,
+  IsShowing: boolean,
 }
 export const DefaultNote: Note = {
   ...DefaultItem,
   Text: '',
+  IsShowing: false,
 }
 
 export interface Question extends Item {
@@ -519,29 +530,24 @@ export const DefaultQuestion: Question = {
 }
 
 export interface Location extends Item {
-  Title: string,
   Url: string,
   IsShowingMap: boolean,
 }
 export const DefaultLocation: Location = {
   ...DefaultItem,
-  Title: '',
   Url: '',
   IsShowingMap: false,
 }
 
 export interface Divider extends Item {
-  Title: string,
   IsOpen: boolean,
 }
 export const DefaultDivider: Divider = {
   ...DefaultItem,
-  Title: '',
   IsOpen: true,
 }
 
 export interface Grocery extends Item {
-  Title: string,
   IsChecked: boolean,
   Quantity?: number,
   Unit?: string,
@@ -549,7 +555,6 @@ export interface Grocery extends Item {
 }
 export const DefaultGrocery: Grocery = {
   ...DefaultItem,
-  Title: '',
   IsChecked: false,
   Quantity: 0,
   Unit: '',
@@ -557,7 +562,6 @@ export const DefaultGrocery: Grocery = {
 }
 
 export interface Medicine extends Item{
-  Title: string,
   IsChecked: boolean,
   Quantity?: number,
   Unit?: string,
@@ -566,7 +570,6 @@ export interface Medicine extends Item{
 }
 export const DefaultMedicine: Medicine = {
   ...DefaultItem,
-  Title: '',
   IsChecked: false,
   Quantity: 0,
   Unit: '',
@@ -574,9 +577,8 @@ export const DefaultMedicine: Medicine = {
   Components: [],
 }
 
-export enum Weekdays{ Sunday, Monday, Tuesday, Wednesday, Thursday, Friday, Saturday }
+export enum Weekdays{ Sunday='Sunday', Monday='Monday', Tuesday='Tuesday', Wednesday='Wednesday', Thursday='Thursday', Friday='Friday', Saturday='Saturday' }
 export interface Exercise extends Item{
-  Title: string,
   IsDone: boolean,
   Reps: number,
   Series: number,
@@ -588,7 +590,6 @@ export interface Exercise extends Item{
 }
 export const DefaultExercise: Exercise = {
   ...DefaultItem,
-  Title: '',
   IsDone: false,
   Reps: 0,
   Series: 0,
@@ -600,17 +601,14 @@ export const DefaultExercise: Exercise = {
 }
 
 export interface Link extends Item{
-  Title: string,
   Link: string,
 }
 export const DefaultLink: Link = {
   ...DefaultItem,
-  Title: '',
   Link: '',
 }
 
 export interface Image extends Item{
-  Title: string;
   Name: string,
   Size: number,
   Width: number,
@@ -619,7 +617,6 @@ export interface Image extends Item{
 }
 export const DefaultImage: Image = {
   ...DefaultItem,
-  Title: '',
   Name: '',
   Size: 0,
   Width: 0,
@@ -628,7 +625,6 @@ export const DefaultImage: Image = {
 }
 
 export interface House extends Item{
-  Title: '',
   Listing: '',
   MapLink: '',
   MeterSquare: '',
@@ -641,7 +637,6 @@ export interface House extends Item{
 }
 export const DefaultHouse: House = {
   ...DefaultItem,
-  Title: '',
   Listing: '',
   MapLink: '',
   MeterSquare: '',
@@ -651,4 +646,16 @@ export const DefaultHouse: House = {
   WasContacted: false,
   Details: '',
   Attention: '',
+}
+
+export interface Review extends Item{
+  Rating: string,
+  Description: string,
+  IsCurrentChoise: boolean,
+}
+export const DefaultReview: Review = {
+  ...DefaultItem,
+  Rating: '',
+  Description: '',
+  IsCurrentChoise: false,
 }

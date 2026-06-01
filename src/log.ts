@@ -13,18 +13,34 @@ export interface ILogger {
   err: (...texts: any[]) => void;
 }
 
+const l = (...args: any) => {
+  const message = args.map((arg: any) => {
+    if (arg === null || arg === undefined) {
+      return String(arg);
+    }
+    if (typeof arg === 'object') {
+      return JSON.stringify(arg);
+    }
+    return String(arg);
+  }).join(' ');
+
+  process.stdout.write(message + '\n');
+};
+
 const log: ILogger = {
   d(...texts: any[]) {
     if (currentLogLevel <= LogLevel.Dev) {
       t2 = performance.now();
+
       const formattedTexts = texts.map(text => {
         if (text !== null && typeof text === 'object' && !Array.isArray(text)) {
-          return JSON.stringify(text, null, 2); //if object, prettyfy
+          return JSON.stringify(text); //if object, prettyfy
         } else {
           return text;
         }
       });
-      console.log(`[DEV] ${((t2 - t1)/1000).toFixed(3)}s`, ...formattedTexts);
+
+      l(`${(t2/1000).toFixed(3)} ${((t2 - t1)/1000).toFixed(3)}s [DEV] `, ...formattedTexts);
       t1 = t2;
     }
   },
@@ -33,12 +49,12 @@ const log: ILogger = {
       t2 = performance.now();
       const formattedTexts = texts.map(text => {
         if (text !== null && typeof text === 'object' && !Array.isArray(text)) {
-          return JSON.stringify(text, null, 2); //if object, prettyfy
+          return JSON.stringify(text); //if object, prettyfy
         } else {
           return text;
         }
       });
-      console.log(`[DEV] f-${((performance.now() - startT)/1000).toFixed(3)}s`, ...formattedTexts);
+      l(`${(t2/1000).toFixed(3)} ${((performance.now() - startT)/1000).toFixed(3)}s [DEV] `, ...formattedTexts);
       t1 = t2;
     }
   },

@@ -1,6 +1,6 @@
 import { GetItemOutput, QueryOutput } from "aws-sdk/clients/dynamodb";
 import log from "./log";
-import { checkItem, checkObjective, Codes, DefaultDivider, DefaultExercise, DefaultGrocery, DefaultHouse, DefaultImage, DefaultItem, DefaultLink, DefaultLocation, DefaultMedicine, DefaultNote, DefaultObjective, DefaultQuestion, DefaultResponse, DefaultStep, DefaultWait, DeviceData, InternalServerError, isItemIDValid, isObjectiveIDValid, isUserIdObjectiveIDValid, isUserIDValid, Item, ItemType, Objective, ObjectivesList, Response, Service, StepImportance } from "./types";
+import { checkItem, checkObjective, DeviceData, isItemIDValid, isObjectiveIDValid, isUserIdObjectiveIDValid, isUserIDValid, Item, Objective, ObjectivesList, Service } from "./types";
 import { MAX_ITEMS_PER_REQUEST, MAX_OBJECTIVES_PER_REQUEST } from './index'
 
 const AWS = require('aws-sdk');
@@ -25,8 +25,8 @@ const db = {
     return true;
   },
 
-  //! pagination
-  ///type ID - length ID - injection
+  // BAD pagination
+  // HAS type ID - length ID - injection
   async queryObjectiveList(userId: string): Promise<QueryOutput> {
     if (!isUserIDValid(userId)) {
       throw new Error('Invalid userId');
@@ -44,28 +44,34 @@ const db = {
   },
   //! pagination
   ///type ID - length ID - injection
-  async queryObjectiveItemList(userIdObjectiveId: string): Promise<QueryOutput> {
-    log.d('queryObjectiveItemList - start - ', userIdObjectiveId)
+  async queryObjectiveItemList(userIdObjectiveId: string, lastModified?: string): Promise<QueryOutput> {
+    log.d('   [db.queryObjectiveItemList] - [start] - userIdObjectiveId -', userIdObjectiveId)
     if (!isUserIdObjectiveIDValid(userIdObjectiveId)) {
-      log.d('queryObjectiveItemList - err - Invalid userIdObjectiveId')
+      // log.d('queryObjectiveItemList - err - Invalid userIdObjectiveId')
       throw new Error('Invalid userIdObjectiveId');
     }
-  
-    const params: AWS.DynamoDB.DocumentClient.QueryInput = {
-      TableName: itemsTableName??'',
+
+    let params: AWS.DynamoDB.DocumentClient.QueryInput = {
+      TableName: itemsTableName ?? '',
       KeyConditionExpression: 'UserIdObjectiveId = :UserIdObjectiveId',
       ExpressionAttributeValues: {
-          ':UserIdObjectiveId': userIdObjectiveId
+        ':UserIdObjectiveId': userIdObjectiveId,
       },
       Limit: 200,
     };
+
+    // if (lastModified) {
+    //   params.FilterExpression = 'LastModified > :lastModified';
+    //   params.ExpressionAttributeValues![':lastModified'] = lastModified;
+    // }
+    
     const rtn = await dynamoDB.query(params).promise();
-    log.d('queryObjectiveItemList - rtn - ', rtn)
+    log.d('   [db.queryObjectiveItemList] - rtn - ', rtn)
     return rtn;
   },
 
-  //! pagination
-  ///type ID - length ID - injection
+  // BAD pagination
+  // HAS type ID - length ID - injection
   async getObjectiveList(userId: string): Promise<Objective[]|null>{
     const result = await this.queryObjectiveList(userId);
 
@@ -79,8 +85,11 @@ const db = {
   },
   //! pagination
   ///type ID - length ID - injection
-  async getObjectiveItemList(userIdObjectiveId: string): Promise<Item[]|null>{
-    const result = await this.queryObjectiveItemList(userIdObjectiveId);
+  async getObjectiveItemList(userIdObjectiveId: string, lastModified?: string): Promise<Item[]>{
+
+    log.d('[db.getObjectiveItemList ] - lastModified - ', lastModified)
+
+    const result = await this.queryObjectiveItemList(userIdObjectiveId, lastModified);
 
     if(result.Items){
       const items = result.Items as unknown as Item[];
@@ -88,7 +97,7 @@ const db = {
       return newItems;
     }
 
-    return null;
+    return [];
   },
   //! pagination
   ///type ID - length ID - injection
@@ -119,7 +128,7 @@ const db = {
     for (let i = 0; i < objectives.length; i++) {
       const obj = objectives[i];
 
-      /// Make sure the correct userId
+      // Make sure the correct userId
       obj.UserId = userId; 
       if(obj.ObjectiveId === "") obj.ObjectiveId = generateId();
       else if(!isObjectiveIDValid(obj.ObjectiveId)) return false;
@@ -145,8 +154,8 @@ const db = {
     for (let i = 0; i < objectives.length; i++) {
       const objective = objectives[i];
       
-      /// First delete all Items of this Objective
-      const result = await this.queryObjectiveItemList(userId+objective.ObjectiveId);
+      // First delete all Items of this Objective
+      const result = await this.queryObjectiveItemList(userId+objective.ObjectiveId); // ok usar query
       const items = (result.Items ?? []) as unknown as Item[];
       if(result.Items && result.Items.length > 0){
         await this.deleteObjectiveItems(userId, items);
@@ -184,19 +193,20 @@ const db = {
     return null;
   },
 
-  //! pagination - each Item IDs
-  ///type ID - length ID - array length - injection
-  async putObjectiveItems(userId: string, items: Item[]): Promise<boolean>{ // TODO needs treatment for partial put
+  // BAD pagination - each Item IDs
+  // HAS type ID - length ID - array length - injection
+  // TODO needs treatment for partial put
+  async putObjectiveItems(userId: string, items: Item[]): Promise<boolean>{ 
     if (!isUserIDValid(userId)) return false;
-    log.d('db.putObjectiveItems - ', userId, items);
+    // log.d('db.putObjectiveItems - ', userId, items);
 
     if(items.length > MAX_ITEMS_PER_REQUEST) {
       return false;
     }
-    log.d('db.putObjectiveItems - start', userId, items);
+    // log.d('db.putObjectiveItems - start', userId, items);
 
     for (let i = 0; i < items.length; i++) {
-      /// Garanties that it's the userId verified by JWT and got from Database and replaced on UserIdObjectiveId with only the ObjectiveId provided by the body.
+      // Garanties that it's the userId verified by JWT and got from Database and replaced on UserIdObjectiveId with only the ObjectiveId provided by the body.
       items[i].UserIdObjectiveId = userId + ((items[i].UserIdObjectiveId.length > 40) ? items[i].UserIdObjectiveId.slice(-40) : items[i].UserIdObjectiveId);
 
       if(items[i].ItemId === "") items[i].ItemId = generateId();
@@ -210,14 +220,49 @@ const db = {
       await dynamoDB.put(params).promise();
     }
 
-    log.d('db.putObjectiveItems - end');
+    // log.d('db.putObjectiveItems - end');
     
     return true;
   },
 
-  //! pagination - eah Item IDs
-  ///type ID - length ID - array length - injection
-  async deleteObjectiveItems(userId:string, items: Item[]): Promise<Item[]|null>{ // TODO needs treatment for partial delete
+  // async putObjectiveItems(userId: string, items: Item[]): Promise<boolean>{ 
+  //   if (!isUserIDValid(userId)) return false;
+  //   if(items.length > MAX_ITEMS_PER_REQUEST || items.length === 0) return false;
+
+  //   await Promise.all(
+  //     items.map(async item => {
+  //       // Garanties that it's the userId verified by JWT and got from Database and replaced on UserIdObjectiveId with only the ObjectiveId provided by the body.
+  //       item.UserIdObjectiveId = userId + ((item.UserIdObjectiveId.length > 40) ? item.UserIdObjectiveId.slice(-40) : item.UserIdObjectiveId);
+
+  //       if(item.ItemId === "") item.ItemId = generateId();
+
+  //       const newItem:Item = checkItem(item);
+
+  //       try {
+  //         await dynamoDB.put({
+  //           TableName: itemsTableName,
+  //           Item: newItem,
+  //           ConditionExpression:
+  //             "attribute_not_exists(LastModified) OR LastModified < :lastModified",
+  //           ExpressionAttributeValues: {
+  //             ":lastModified": newItem.LastModified
+  //           }
+  //         }).promise();
+  //       } catch (err: any) {
+  //         if (err.code !== 'ConditionalCheckFailedException') {
+  //           throw err;
+  //         }
+  //       }
+  //     })
+  //   )
+    
+  //   return true;
+  // },
+
+  // BAD pagination - eah Item IDs
+  // HAS type ID - length ID - array length - injection
+  // TODO needs treatment for partial delete
+  async deleteObjectiveItems(userId:string, items: Item[]): Promise<Item[]|null>{ 
     if (!isUserIDValid(userId)) return null;
     if(items.length > MAX_ITEMS_PER_REQUEST) return null;
 
@@ -241,40 +286,38 @@ const db = {
   async syncObjectivesList(userId: string, objectivesList: ObjectivesList, isGuest: boolean): Promise<ObjectivesList|null> {
     if (!isUserIDValid(userId)) return null;
 
-    log.d('db.syncObjectivesList - start');
+    log.d('[db.syncObjectivesList] - start');
     try {
-      //! GET DB ITEMS FOR LATER
+      //- GET DB ITEMS FOR LATER
       let dbItems: Item[] = [];
       let dbObjectives: Objective[] = [];
       const result: QueryOutput = await this.queryObjectiveList(userId);
-      log.d('db.syncObjectivesList - result - ', result);
+      log.d('[db.syncObjectivesList] - result - ', result);
       if(result.Items) {
         dbObjectives = result.Items as unknown as Objective[];
-        for(let i = 0; i < dbObjectives.length; i++){
-          const rtnItemList: QueryOutput = await this.queryObjectiveItemList(userId + dbObjectives[i].ObjectiveId);
-          log.d('db.syncObjectivesList - rtnItemList - ', rtnItemList); 
-          
-          if(rtnItemList.Items){
-            dbItems.push(...(rtnItemList.Items as unknown as Item[]));
-          }
-        }
+        
+        const allItems = await Promise.all(
+          dbObjectives.map(o => this.getObjectiveItemList(userId + o.ObjectiveId, objectivesList.LastModified))
+        );
+
+        dbItems = allItems.flat();
       }
 
-
-      //! DELETE OBJECTIVES
+      log.d('[db.syncObjectivesList] - delete obj1 - ' + objectivesList.DeleteObjectives)
+      //- DELETE OBJECTIVES
       if (objectivesList.DeleteObjectives?.length && !isGuest) {
         const deletedObjectives = objectivesList.DeleteObjectives.filter(
           o => o && o.ObjectiveId
         );
 
-        await Promise.all(
+        const deleteObjectivesResult = await Promise.all(
           deletedObjectives.map(o => this.deleteObjectives(userId, [o]))
         );
-
+        log.d('[deleteObjectivesResult] - deleteObjectivesResult -' + deleteObjectivesResult)
       }
-      log.d('db.syncObjectivesList - delete obj');
+      log.d('[db.syncObjectivesList] - delete obj2');
 
-      //! DELETE ITEMS
+      //- DELETE ITEMS
       if (objectivesList.DeleteItems?.length && !isGuest) {
         const deletedItems = objectivesList.DeleteItems.filter(
           i => i && i.UserIdObjectiveId && i.ItemId
@@ -285,37 +328,44 @@ const db = {
         );
       }
 
-      log.d('db.syncObjectivesList - delete items');
+      log.d('[db.syncObjectivesList] - delete items3');
 
-      //! PUT ITEMS
+      //- PUT ITEMS
+      // if (objectivesList.Items?.length) {
+      //   const items = objectivesList.Items;
+
+      //   await Promise.all(
+      //     items.map(async item => {
+      //       if (!item || !item.UserIdObjectiveId || !item.ItemId) return;
+
+      //       const equalIt:Item|undefined = dbItems.find(
+      //         it => it.UserIdObjectiveId === item.UserIdObjectiveId && it.ItemId === item.ItemId
+      //       );
+
+      //       if (equalIt?.LastModified && item.LastModified) {
+      //         const dbDate = new Date(equalIt.LastModified);
+      //         const syncDate = new Date(item.LastModified);
+
+      //         if (!isNaN(dbDate.getTime()) && !isNaN(syncDate.getTime()) && dbDate < syncDate) {
+      //           await this.putObjectiveItems(userId, [item]);
+      //         }
+      //       } else {
+      //         await this.putObjectiveItems(userId, [item]);
+      //       }
+      //     })
+      //   );
+      // }
+
+      // log.d('[db.syncObjectivesList] - putItems4 - ', objectivesList.Items);
       if (objectivesList.Items?.length) {
         const items = objectivesList.Items;
 
-        await Promise.all(
-          items.map(async item => {
-            if (!item || !item.UserIdObjectiveId || !item.ItemId) return;
-
-            const equalIt = dbItems.find(
-              it => it.UserIdObjectiveId === item.UserIdObjectiveId && it.ItemId === item.ItemId
-            );
-
-            if (equalIt?.LastModified && item.LastModified) {
-              const dbDate = new Date(equalIt.LastModified);
-              const syncDate = new Date(item.LastModified);
-
-              if (!isNaN(dbDate.getTime()) && !isNaN(syncDate.getTime()) && dbDate < syncDate) {
-                await this.putObjectiveItems(userId, [item]);
-              }
-            } else {
-              await this.putObjectiveItems(userId, [item]);
-            }
-          })
-        );
+        await this.putObjectiveItems(userId, items);
       }
 
-      log.d('db.syncObjectivesList - putItems - ', objectivesList.Items);
+      log.d('[db.syncObjectivesList] - putItems4 - ', objectivesList.Items);
 
-      //! PUT OBJECTIVES
+      //- PUT OBJECTIVES
       if (objectivesList.Objectives?.length) {
         const objectives = objectivesList.Objectives;
 
@@ -345,32 +395,27 @@ const db = {
         );
       }
 
-      log.d('db.syncObjectivesList - objectivesList.Objectives - ', objectivesList.Objectives);
+      log.d('[db.syncObjectivesList] - objectivesList.Objectives5 - ', objectivesList.Objectives);
 
-      /// Getting the final objective and item list
+      //- Getting the final objective and item list
       const queryObjectives: QueryOutput = await this.queryObjectiveList(userId);
-      log.d('db.syncObjectivesList - queryObjectives - ', queryObjectives);
-      if(!queryObjectives.Items){
-        return null
-      }
+      log.d('[db.syncObjectivesList] - queryObjectives6 - ', queryObjectives);
+      if(!queryObjectives.Items){ return null }
 
 
       let newObjectives: Objective[] = queryObjectives.Items as unknown as Objective[];
-      let newItems: Item[] = []
-      for(let i = 0; i < newObjectives.length; i++){
-        const queryItems: QueryOutput = await this.queryObjectiveItemList(userId + newObjectives[i].ObjectiveId);
-      log.d('db.syncObjectivesList - queryItems - ', queryItems);
-        if(!queryItems.Items)
-          return null;
+      const allItems = await Promise.all(
+        newObjectives.map(o => this.getObjectiveItemList(userId + o.ObjectiveId, objectivesList.LastModified))
+      );
+      log.d('[db.syncObjectivesList] - queryObjectives7 - ', queryObjectives);
 
-        newItems.push(...(queryItems.Items as unknown as Item[]));
-      }
+      const newItems = allItems.flat();
       
       const rtnObjectiveList: ObjectivesList = {Objectives: newObjectives, Items: newItems}
-      log.d('db.syncObjectivesList - rtnObjectiveList - ', rtnObjectiveList);
+      log.d('[db.syncObjectivesList] - rtnObjectiveList8 - ', rtnObjectiveList);
       return rtnObjectiveList;
     } catch (err) {
-      log.err('db.syncObjectivesList', 'err', err);
+      log.err('[db.syncObjectivesList]', 'err', err);
       return null;
     }
   },

@@ -4,11 +4,13 @@
   "description": "",
   "main": "index.js",
   "scripts": {
-    "test": "echo \"Error: no test specified\" && exit 1",
+    "test": "jest",
     "build": "tsc",
     "sam:build": "sam build",
-    "sam:deploy": "sam deploy --config-env sa_east_1",
-    "deploy": "npm run build && npm run sam:build && npm run sam:deploy"
+    "sam:deploy:sp": "sam deploy --config-env sa_east_1",
+    "sam:deploy:fr": "sam deploy --config-env eu_west_3",
+    "deploy:sp": "npm run build && npm run sam:build && npm run sam:deploy:sp",
+    "deploy:fr": "npm run build && npm run sam:build && npm run sam:deploy:fr"
   },
   "author": "",
   "license": "ISC",
@@ -17,7 +19,10 @@
   },
   "devDependencies": {
     "@types/aws-lambda": "^8.10.155",
-    "@types/node": "^20.11.8",
+    "@types/jest": "^30.0.0",
+    "@types/node": "^20.19.39",
+    "jest": "^30.3.0",
+    "ts-jest": "^29.4.9",
     "ts-node": "^10.9.2",
     "typescript": "^5.3.3"
   }

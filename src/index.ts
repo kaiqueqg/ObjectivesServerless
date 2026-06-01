@@ -1,7 +1,7 @@
 import log from "./log";
 import AWS from 'aws-sdk';
 import db from "./dynamodbService";
-import { APIGatewayProxyEvent, APIGatewayProxyResult } from 'aws-lambda';
+import { APIGatewayProxyEvent } from 'aws-lambda';
 import {
   // Core types
   Codes,
@@ -36,6 +36,7 @@ import {
   StepImportance,
   Link,
   Location,
+  House,
 
   // Default responses
   Ok,
@@ -46,7 +47,6 @@ import {
   InternalServerError,
   ServiceUnavailable,
   PayloadTooLarge,
-  House,
   checkObjective,
   checkItem,
   UserRoles,
@@ -60,7 +60,7 @@ const MAX_REQUEST_SIZE = 100_000; // 100 KB
 export const MAX_OBJECTIVES_PER_REQUEST = 100;
 export const MAX_ITEMS_PER_REQUEST = 100;
 
-/// Method responsible for calling authenticate lambda
+// Method responsible for calling authenticate lambda
 const validateToken = async (event: APIGatewayProxyEvent, roles: UserRoles[] = [UserRoles.Basic], status: UserStatus[] = [UserStatus.Active]): Promise<AuthenticationResponse> => {
   log.d('validateToken - start - ', event)
   
@@ -95,7 +95,8 @@ const validateToken = async (event: APIGatewayProxyEvent, roles: UserRoles[] = [
   return {Authorized: false, Message: 'Identity server failed to authenticate.', Error: 'ValidateTokenError', User: null};
 };
 
-export const isUpObjective = async (event: any) => {
+//test
+export const isUpObjective = async (): Promise<Response> => {
   return Ok('Am I Alive?');
 }
 
@@ -116,8 +117,8 @@ export const deleteS3Image = async (userId: string, itemId:string, fileName:stri
   }
 };
 
-/// service - auth - OK
-export const getObjectiveList = async (event: any): Promise<Response> => {
+// service - auth - OK
+export const getObjectiveList = async (event: APIGatewayProxyEvent): Promise<Response> => {
   try {
     const service = await db.getService();
     if (!service || !service.Up) return ServiceUnavailable('Objectives service server unavailable: ' + service?.UpReason);
@@ -135,7 +136,7 @@ export const getObjectiveList = async (event: any): Promise<Response> => {
 }
 
 //! check isnt necessary
-/// no body - type of body - max request size - try parse - type isnt right - service - auth - 500 - OK
+// no body - type of body - max request size - try parse - type isnt right - service - auth - 500 - OK
 export const getObjectiveItemList = async (event: any): Promise<Response> => {
   try {
     if(!event.body || typeof event.body !== 'string')return BadRequest('There was an problem with the body of request.');
@@ -169,7 +170,7 @@ export const getObjectiveItemList = async (event: any): Promise<Response> => {
   }
 }
 
-/// no body - type of body - max request size - try parse - type isnt right - service - auth - 500 - OK
+// no body - type of body - max request size - try parse - type isnt right - service - auth - 500 - OK
 export const getObjective = async (event: any): Promise<Response> => {
   try {
     log.d('getObjective - ', event)
@@ -204,7 +205,7 @@ export const getObjective = async (event: any): Promise<Response> => {
     return InternalServerError("There was an untreated error on getObjective.");
   }
 }
-/// no body - type of body - max request size - try parse - type isnt right - !max length - service - auth - check - 500 - ok
+// no body - type of body - max request size - try parse - type isnt right - !max length - service - auth - check - 500 - ok
 export const putObjectives = async (event: any): Promise<Response> => {
   try {
     if(!event.body || typeof event.body !== 'string') return BadRequest('There was an problem with the body of request.');
@@ -242,7 +243,7 @@ export const putObjectives = async (event: any): Promise<Response> => {
     return InternalServerError('There was an untreated error on putObjectives.');
   }
 }
-/// no body - type of body - try parse - type isnt right - !max length - service - auth - check - 500 - ok
+// no body - type of body - try parse - type isnt right - !max length - service - auth - check - 500 - ok
 export const deleteObjectives = async (event: any): Promise<Response> => {
   try {
     log.d('deleteObjectives - ', event)
@@ -265,7 +266,7 @@ export const deleteObjectives = async (event: any): Promise<Response> => {
     const service = await db.getService();
     if (!service || !service.Up) return ServiceUnavailable('Objectives service server unavailable: ' + service?.UpReason);
 
-    const authUser = await validateToken(event, [UserRoles.Basic, UserRoles.Admin, UserRoles.TokenTester]);
+    const authUser = await validateToken(event, [UserRoles.Basic, UserRoles.Admin, UserRoles.TokenTester, UserRoles.Guest]);
     log.d('deleteObjectives - authUser - ', authUser)
     if (!authUser || !authUser.User || !authUser.Authorized) return Unauthorized(authUser);
 
@@ -281,7 +282,7 @@ export const deleteObjectives = async (event: any): Promise<Response> => {
   }
 }
 
-/// no body - type of body - max request size - try parse - type isnt right - service - auth - UserId from DB - 500 - OK
+// no body - type of body - max request size - try parse - type isnt right - service - auth - UserId from DB - 500 - OK
 export const getObjectiveItem = async (event: any): Promise<Response> => {
   try {
     log.d('getObjectiveItem - ', event)
@@ -319,7 +320,7 @@ export const getObjectiveItem = async (event: any): Promise<Response> => {
     return InternalServerError('There was an untreated error on getObjectiveItem.');
   }
 }
-/// no body - type of body - max request size - try parse - type isnt right - !max length - service - auth - check - 500 - ok
+// no body - type of body - max request size - try parse - type isnt right - !max length - service - auth - check - 500 - ok
 export const putObjectiveItems = async (event: any): Promise<Response> => {
   try {
     log.d('putObjectiveItems - event.body - ', event.body);
@@ -366,7 +367,7 @@ export const putObjectiveItems = async (event: any): Promise<Response> => {
     return InternalServerError('There was an untreated error on putObjectiveItem.');
   }
 }
-/// no body - type of body - try parse - type isnt right - !max length - service - auth - check - 500 - ok
+// no body - type of body - try parse - type isnt right - !max length - service - auth - check - 500 - ok
 export const deleteObjectiveItems = async (event: any) => {
   try {
     // log.d('deleteObjectiveItem - ', event)
@@ -389,7 +390,7 @@ export const deleteObjectiveItems = async (event: any) => {
     const service = await db.getService();
     if (!service || !service.Up) return ServiceUnavailable('Objectives service server unavailable: ' + service?.UpReason);
 
-    const authUser = await validateToken(event, [UserRoles.Basic, UserRoles.Admin, UserRoles.TokenTester]);
+    const authUser = await validateToken(event, [UserRoles.Basic, UserRoles.Admin, UserRoles.TokenTester, UserRoles.Guest]);
     // log.d('deleteObjectiveItem - authUser - ', authUser)
     if (!authUser || !authUser.User || !authUser.Authorized) return Unauthorized(authUser);
     
@@ -404,56 +405,57 @@ export const deleteObjectiveItems = async (event: any) => {
     return InternalServerError('There was an untreated error on deleteObjectiveItem.');
   }
 }
+
 export const syncObjectivesList = async (event: any): Promise<Response> => {
   try {
-    /// Does the body exist?
-    log.d('syncObjectivesList - event.body - ', event.body);
+    //ER- Does the body exist?
+    log.d('[syncObjectivesList] [event.body] - ', event.body);
     if(!event.body || typeof event.body !== 'string')return BadRequest('There was an problem with the body of request.');
 
-    /// Is body too big?
-    log.d('syncObjectivesList - event.body2 - ', event.body);
+    //ER- Is body too big?
+    log.d('[syncObjectivesList] [event.body.length] - ', event.body);
     if(event.body.length > MAX_REQUEST_SIZE) return PayloadTooLarge('Request body too large.'); 
     
-    /// Can I Parse the body?
+    //ER- Can I Parse the body?
     const objectivesList: ObjectivesList = JSON.parse(event.body);
-    log.d('syncObjectivesList - objectivesList - ', objectivesList);
+    log.d('[syncObjectivesList] [objectivesList] - ', objectivesList);
     if(!objectivesList) return BadRequest('There was an problem with the body of request.');
     
-    /// Is the service available?
+    //ER- Is the service available?
     const service = await db.getService();
-    log.d('syncObjectivesList - service - ', service);
+    log.d('[syncObjectivesList] [service] - ', service);
     if (!service || !service.Up) return ServiceUnavailable('Objectives service server unavailable: ' + service?.UpReason);
     
-    /// Is authorized?
+    //ER- Is authorized?
     const authUser = await validateToken(event, [UserRoles.Basic, UserRoles.Admin, UserRoles.Guest, UserRoles.TokenTester]);
-    log.d('syncObjectivesList - authUser - ', authUser);
+    log.d('[syncObjectivesList] [authUser] - ', authUser);
     if (!authUser || !authUser.User || !authUser.Authorized) return Unauthorized(authUser);
 
-    /// Delete images if necessary 
-    //! For now doing nothing
+    //- For now doing nothing
     ///Delete images in deleted Items
-    if(objectivesList.DeleteItems) {
-      const deletedItems = objectivesList.DeleteItems;
-      for(let i = 0; i < deletedItems.length; i++){
-        const deleteItem = deletedItems[i];
-        if(deleteItem.Type === ItemType.Image){
-          const deleteImage = deletedItems[i] as Image;
-          if(deleteImage.UserIdObjectiveId && deleteImage.UserIdObjectiveId && deleteImage.ItemId && deleteImage.Name){
-            //await deleteS3Image(respAuth.Data.UserId, deleteImage.ItemId, deleteImage.FileName);
-          }
-        }
-      }
-    }
+    // if(objectivesList.DeleteItems) {
+    //   const deletedItems = objectivesList.DeleteItems;
+    //   for(let i = 0; i < deletedItems.length; i++){
+    //     const deleteItem = deletedItems[i];
+    //     if(deleteItem.Type === ItemType.Image){
+    //       const deleteImage = deletedItems[i] as Image;
+    //       if(deleteImage.UserIdObjectiveId && deleteImage.UserIdObjectiveId && deleteImage.ItemId && deleteImage.Name){
+    //         //await deleteS3Image(respAuth.Data.UserId, deleteImage.ItemId, deleteImage.FileName);
+    //       }
+    //     }
+    //   }
+    // }
 
-    /// Does the actual syncing
-    const syncList = await db.syncObjectivesList(authUser.User.UserId, objectivesList, authUser.User.Role === UserRoles.Guest);
-    log.d('syncObjectivesList - syncList - ', syncList);
+    // Does the actual syncing
+    
+    const syncList = await db.syncObjectivesList(authUser.User.UserId, objectivesList,  authUser.User.Role === UserRoles.Guest);
+    log.d('[syncObjectivesList] [syncList] - ', syncList);
     if(!syncList) return InternalServerError('There was an untreated error on syncGroceryList.');
 
-    log.dend('syncObjectivesList - ok')
+    log.dend('[syncObjectivesList] [ok]')
     return Ok('', syncList);
   } catch (err) {
-    log.err('syncGroceryList', 'err', err);
+    log.err('[syncGroceryList]', 'err', err);
     return InternalServerError('There was an untreated error on syncGroceryList.');
   }
 }
@@ -463,7 +465,7 @@ export const backupData = async (event: any): Promise<Response> => {
     const service = await db.getService();
     if (!service || !service.Up) return ServiceUnavailable('Objectives service server unavailable: ' + service?.UpReason);
 
-    const authUser = await validateToken(event, [UserRoles.Basic, UserRoles.Admin, UserRoles.Guest]);
+    const authUser = await validateToken(event, [UserRoles.Basic, UserRoles.Admin, UserRoles.Guest, UserRoles.TokenTester]);
     if (!authUser || !authUser.User || !authUser.Authorized) return Unauthorized(authUser);
 
     const empty: ObjectivesList = {DeleteItems: [], DeleteObjectives: [], Items: [], Objectives:[]};
@@ -478,7 +480,7 @@ export const backupData = async (event: any): Promise<Response> => {
     };
 
     await s3.putObject(params).promise();
-    return Ok('Backup done', {success: true});
+    return Ok('Backup done');
   } catch (err) {
     log.err('backupData', 'err', err);
     return InternalServerError('There was an untreated error on backupData.');

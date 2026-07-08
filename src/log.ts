@@ -8,6 +8,7 @@ const startT = t1;
 
 export interface ILogger {
   d: (...texts: any[]) => void;
+  arrd: (title: string, texts: any[], f?:(e:any)=>string) => void;
   dend: (...texts: any[]) => void;
   war: (...texts: any[]) => void;
   err: (...texts: any[]) => void;
@@ -42,6 +43,20 @@ const log: ILogger = {
 
       l(`${(t2/1000).toFixed(3)} ${((t2 - t1)/1000).toFixed(3)}s [DEV] `, ...formattedTexts);
       t1 = t2;
+    }
+  },
+  arrd(title: string, texts: any[], f?:(e:any)=>string) {
+    log.d(title);
+    if (currentLogLevel <= LogLevel.Dev) {
+      for (let i = 0; i < texts.length; i++) {
+        const e = texts[i];
+        if(f){
+          log.d(f(e));
+        }
+        else{
+          log.d(e);
+        }
+      }
     }
   },
   dend(...texts: any[]) {

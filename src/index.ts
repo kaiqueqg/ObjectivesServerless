@@ -117,7 +117,7 @@ export const deleteS3Image = async (userId: string, itemId:string, fileName:stri
   }
 };
 
-// service - auth - OK
+//HAS service - auth - OK
 export const getObjectiveList = async (event: APIGatewayProxyEvent): Promise<Response> => {
   try {
     const service = await db.getService();
@@ -135,8 +135,8 @@ export const getObjectiveList = async (event: APIGatewayProxyEvent): Promise<Res
   }
 }
 
-//! check isnt necessary
-// no body - type of body - max request size - try parse - type isnt right - service - auth - 500 - OK
+//BAD check isnt necessary
+//HAS no body - type of body - max request size - try parse - type isnt right - service - auth - 500 - OK
 export const getObjectiveItemList = async (event: any): Promise<Response> => {
   try {
     if(!event.body || typeof event.body !== 'string')return BadRequest('There was an problem with the body of request.');
@@ -170,7 +170,7 @@ export const getObjectiveItemList = async (event: any): Promise<Response> => {
   }
 }
 
-// no body - type of body - max request size - try parse - type isnt right - service - auth - 500 - OK
+//HAS no body - type of body - max request size - try parse - type isnt right - service - auth - 500 - OK
 export const getObjective = async (event: any): Promise<Response> => {
   try {
     log.d('getObjective - ', event)
@@ -205,7 +205,8 @@ export const getObjective = async (event: any): Promise<Response> => {
     return InternalServerError("There was an untreated error on getObjective.");
   }
 }
-// no body - type of body - max request size - try parse - type isnt right - !max length - service - auth - check - 500 - ok
+
+//HAS no body - type of body - max request size - try parse - type isnt right - !max length - service - auth - check - 500 - ok
 export const putObjectives = async (event: any): Promise<Response> => {
   try {
     if(!event.body || typeof event.body !== 'string') return BadRequest('There was an problem with the body of request.');
@@ -243,7 +244,8 @@ export const putObjectives = async (event: any): Promise<Response> => {
     return InternalServerError('There was an untreated error on putObjectives.');
   }
 }
-// no body - type of body - try parse - type isnt right - !max length - service - auth - check - 500 - ok
+
+//HAS no body - type of body - try parse - type isnt right - !max length - service - auth - check - 500 - ok
 export const deleteObjectives = async (event: any): Promise<Response> => {
   try {
     log.d('deleteObjectives - ', event)
@@ -282,7 +284,7 @@ export const deleteObjectives = async (event: any): Promise<Response> => {
   }
 }
 
-// no body - type of body - max request size - try parse - type isnt right - service - auth - UserId from DB - 500 - OK
+//HAS no body - type of body - max request size - try parse - type isnt right - service - auth - UserId from DB - 500 - OK
 export const getObjectiveItem = async (event: any): Promise<Response> => {
   try {
     log.d('getObjectiveItem - ', event)
@@ -320,7 +322,8 @@ export const getObjectiveItem = async (event: any): Promise<Response> => {
     return InternalServerError('There was an untreated error on getObjectiveItem.');
   }
 }
-// no body - type of body - max request size - try parse - type isnt right - !max length - service - auth - check - 500 - ok
+
+//HAS no body - type of body - max request size - try parse - type isnt right - !max length - service - auth - check - 500 - ok
 export const putObjectiveItems = async (event: any): Promise<Response> => {
   try {
     log.d('putObjectiveItems - event.body - ', event.body);
@@ -367,7 +370,8 @@ export const putObjectiveItems = async (event: any): Promise<Response> => {
     return InternalServerError('There was an untreated error on putObjectiveItem.');
   }
 }
-// no body - type of body - try parse - type isnt right - !max length - service - auth - check - 500 - ok
+
+//HAS no body - type of body - try parse - type isnt right - !max length - service - auth - check - 500 - ok
 export const deleteObjectiveItems = async (event: any) => {
   try {
     // log.d('deleteObjectiveItem - ', event)

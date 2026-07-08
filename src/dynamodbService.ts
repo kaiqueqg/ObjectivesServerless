@@ -9,9 +9,6 @@ const objectivesTableName = process.env.DB_TABLE_OBJECTIVES??'';
 const itemsTableName = process.env.DB_TABLE_OBJECTIVE_ITEMS??'';
 const servicesTableName = process.env.DB_TABLE_SERVICES??'';
 
-//temp
-const deviceTableName = process.env.DB_TABLE_DEVICE;
-
 const db = {
   isEqual<T extends object>(item1: T, item2: T): boolean {
     const keys = Object.keys(item1) as Array<keyof T>;
@@ -27,31 +24,73 @@ const db = {
 
   // BAD pagination
   // HAS type ID - length ID - injection
-  async queryObjectiveList(userId: string): Promise<QueryOutput> {
+  // async queryObjectiveList(userId: string): Promise<QueryOutput> {
+  //   if (!isUserIDValid(userId)) {
+  //     throw new Error('Invalid userId');
+  //   }
+  //   const params: AWS.DynamoDB.DocumentClient.QueryInput = {
+  //     TableName: objectivesTableName,
+  //     KeyConditionExpression: "UserId = :UserId",
+  //     ExpressionAttributeValues: {
+  //       ":UserId": userId,
+  //     },
+  //     Limit: 200,
+  //   };
+
+  //   return await dynamoDB.query(params).promise();
+  // },
+
+  async queryObjectiveList( userId: string, lastModified?: string): Promise<QueryOutput> {
     if (!isUserIDValid(userId)) {
       throw new Error('Invalid userId');
     }
+
     const params: AWS.DynamoDB.DocumentClient.QueryInput = {
       TableName: objectivesTableName,
-      KeyConditionExpression: "UserId = :UserId",
+      KeyConditionExpression: 'UserId = :UserId',
       ExpressionAttributeValues: {
-        ":UserId": userId,
+        ':UserId': userId,
       },
       Limit: 200,
     };
 
+    if (lastModified) {
+      params.FilterExpression = 'attribute_not_exists(LastModified) OR LastModified < :lastModified';
+      params.ExpressionAttributeValues = { ...params.ExpressionAttributeValues, ':lastModified': lastModified,};
+    }
+
     return await dynamoDB.query(params).promise();
   },
-  //! pagination
-  ///type ID - length ID - injection
+
+  //BAD pagination
+  //HAS type ID - length ID - injection
   async queryObjectiveItemList(userIdObjectiveId: string, lastModified?: string): Promise<QueryOutput> {
-    log.d('   [db.queryObjectiveItemList] - [start] - userIdObjectiveId -', userIdObjectiveId)
+    // log.d('   [db.queryObjectiveItemList] - [start] - userIdObjectiveId -', userIdObjectiveId)
+    // if (!isUserIdObjectiveIDValid(userIdObjectiveId)) {
+    //   // log.d('queryObjectiveItemList - err - Invalid userIdObjectiveId')
+    //   throw new Error('Invalid userIdObjectiveId');
+    // }
+
+    // let params: AWS.DynamoDB.DocumentClient.QueryInput = {
+    //   TableName: itemsTableName ?? '',
+    //   KeyConditionExpression: 'UserIdObjectiveId = :UserIdObjectiveId',
+    //   ExpressionAttributeValues: {
+    //     ':UserIdObjectiveId': userIdObjectiveId,
+    //   },
+    //   Limit: 200,
+    // };
+    
+    // const rtn = await dynamoDB.query(params).promise();
+    // log.d('   [db.queryObjectiveItemList] - rtn - ', rtn)
+    // return rtn;
+
+    log.d('[db.queryObjectiveItemList] - [start] - userIdObjectiveId -', userIdObjectiveId);
+
     if (!isUserIdObjectiveIDValid(userIdObjectiveId)) {
-      // log.d('queryObjectiveItemList - err - Invalid userIdObjectiveId')
       throw new Error('Invalid userIdObjectiveId');
     }
 
-    let params: AWS.DynamoDB.DocumentClient.QueryInput = {
+    const params: AWS.DynamoDB.DocumentClient.QueryInput = {
       TableName: itemsTableName ?? '',
       KeyConditionExpression: 'UserIdObjectiveId = :UserIdObjectiveId',
       ExpressionAttributeValues: {
@@ -60,13 +99,19 @@ const db = {
       Limit: 200,
     };
 
-    // if (lastModified) {
-    //   params.FilterExpression = 'LastModified > :lastModified';
-    //   params.ExpressionAttributeValues![':lastModified'] = lastModified;
-    // }
-    
+    if (lastModified) {
+      params.FilterExpression = 'attribute_not_exists(LastModified) OR LastModified < :lastModified';
+
+      params.ExpressionAttributeValues = {
+        ...params.ExpressionAttributeValues,
+        ':lastModified': lastModified,
+      };
+    }
+
     const rtn = await dynamoDB.query(params).promise();
-    log.d('   [db.queryObjectiveItemList] - rtn - ', rtn)
+
+    log.d('[db.queryObjectiveItemList] - rtn - ', rtn);
+
     return rtn;
   },
 
@@ -83,98 +128,9 @@ const db = {
 
     return null;
   },
-  //! pagination
-  ///type ID - length ID - injection
-  async getObjectiveItemList(userIdObjectiveId: string, lastModified?: string): Promise<Item[]>{
 
-    log.d('[db.getObjectiveItemList ] - lastModified - ', lastModified)
-
-    const result = await this.queryObjectiveItemList(userIdObjectiveId, lastModified);
-
-    if(result.Items){
-      const items = result.Items as unknown as Item[];
-      const newItems = items.map(i => checkItem(i));
-      return newItems;
-    }
-
-    return [];
-  },
-  //! pagination
-  ///type ID - length ID - injection
-  async getObjective(userId: string, objectiveId: string): Promise<Objective|null>{
-    if (!isUserIDValid(userId) || !isObjectiveIDValid(objectiveId)) return null;
-
-    const params:AWS.DynamoDB.DocumentClient.GetItemInput ={
-      TableName: objectivesTableName,
-      Key:{ UserId: userId, ObjectiveId: objectiveId },
-    }
-
-    const result:GetItemOutput = await dynamoDB.get(params).promise();
-    if(result.Item){
-      return checkObjective(result.Item as unknown as Objective);
-    }
-    
-    return null;
-  },
-  
-  //! pagination
-  ///type ID - length ID - array length - injection
-  async putObjectives(userId: string, objectives: Objective[]): Promise<boolean>{
-    if (!isObjectiveIDValid(userId)) return false;
-
-    if(objectives.length > MAX_OBJECTIVES_PER_REQUEST) 
-      return false;
-
-    for (let i = 0; i < objectives.length; i++) {
-      const obj = objectives[i];
-
-      // Make sure the correct userId
-      obj.UserId = userId; 
-      if(obj.ObjectiveId === "") obj.ObjectiveId = generateId();
-      else if(!isObjectiveIDValid(obj.ObjectiveId)) return false;
-      
-      const newObj:Objective = checkObjective(obj);
-
-      const params: AWS.DynamoDB.DocumentClient.PutItemInput = {
-        TableName: objectivesTableName,
-        Item: { ...newObj }
-      }
-      await dynamoDB.put(params).promise();
-    }
-    
-    return true;
-  },
-
-  //! pagination - objectives IDs
-  ///type ID - length ID - array length - injection
-  async deleteObjectives(userId: string, objectives: Objective[]): Promise<Objective[]|null>{
-    if (!isObjectiveIDValid(userId)) return null;
-    if(objectives.length > MAX_OBJECTIVES_PER_REQUEST) return null;
-
-    for (let i = 0; i < objectives.length; i++) {
-      const objective = objectives[i];
-      
-      // First delete all Items of this Objective
-      const result = await this.queryObjectiveItemList(userId+objective.ObjectiveId); // ok usar query
-      const items = (result.Items ?? []) as unknown as Item[];
-      if(result.Items && result.Items.length > 0){
-        await this.deleteObjectiveItems(userId, items);
-      }
-
-      ///Now delete Objective
-      const params: AWS.DynamoDB.DocumentClient.DeleteItemInput = {
-        TableName: objectivesTableName,
-        Key: { UserId: userId, ObjectiveId: objective.ObjectiveId }
-      };
-
-      await dynamoDB.delete(params).promise();
-    }
-    
-    return objectives;
-  },
-
-  //! pagination
-  ///type ID - length ID - array length - injection
+  //BAD pagination
+  //HAS type ID - length ID - array length - injection
   async getObjectiveItem(userIdObjectiveId: string, itemId: string): Promise<Item|null>{
     if (!isUserIdObjectiveIDValid(userIdObjectiveId)) return null;
     if (!isItemIDValid(itemId)) return null;
@@ -193,71 +149,152 @@ const db = {
     return null;
   },
 
-  // BAD pagination - each Item IDs
-  // HAS type ID - length ID - array length - injection
-  // TODO needs treatment for partial put
-  async putObjectiveItems(userId: string, items: Item[]): Promise<boolean>{ 
-    if (!isUserIDValid(userId)) return false;
-    // log.d('db.putObjectiveItems - ', userId, items);
+  //BAD pagination
+  //HAS type ID - length ID - injection
+  async getObjectiveItemList(userIdObjectiveId: string, lastModified?: string): Promise<Item[]>{
 
-    if(items.length > MAX_ITEMS_PER_REQUEST) {
-      return false;
-    }
-    // log.d('db.putObjectiveItems - start', userId, items);
+    log.d('[db.getObjectiveItemList ] - lastModified - ', lastModified)
 
-    for (let i = 0; i < items.length; i++) {
-      // Garanties that it's the userId verified by JWT and got from Database and replaced on UserIdObjectiveId with only the ObjectiveId provided by the body.
-      items[i].UserIdObjectiveId = userId + ((items[i].UserIdObjectiveId.length > 40) ? items[i].UserIdObjectiveId.slice(-40) : items[i].UserIdObjectiveId);
+    const result = await this.queryObjectiveItemList(userIdObjectiveId, lastModified);
 
-      if(items[i].ItemId === "") items[i].ItemId = generateId();
-
-      const newItem:Item = checkItem(items[i]);
-
-      const params: AWS.DynamoDB.DocumentClient.PutItemInput = {
-        TableName: itemsTableName,
-        Item: { ...newItem }
-      }
-      await dynamoDB.put(params).promise();
+    if(result.Items){
+      const items = result.Items as unknown as Item[];
+      const newItems = items.map(i => checkItem(i));
+      return newItems;
     }
 
-    // log.d('db.putObjectiveItems - end');
+    return [];
+  },
+  //BAD pagination
+  //HAS type ID - length ID - injection
+  async getObjective(userId: string, objectiveId: string): Promise<Objective|null>{
+    if (!isUserIDValid(userId) || !isObjectiveIDValid(objectiveId)) return null;
+
+    const params:AWS.DynamoDB.DocumentClient.GetItemInput ={
+      TableName: objectivesTableName,
+      Key:{ UserId: userId, ObjectiveId: objectiveId },
+    }
+
+    const result:GetItemOutput = await dynamoDB.get(params).promise();
+    if(result.Item){
+      return checkObjective(result.Item as unknown as Objective);
+    }
+    
+    return null;
+  },
+  
+  //BAD pagination
+  //HAS type ID - length ID - array length - injection - last modified
+  //TODO needs treatment for partial put
+  async putObjectives(userId: string, objectives: Objective[]): Promise<boolean>{
+    if (!isObjectiveIDValid(userId)) return false;
+    if(objectives.length > MAX_OBJECTIVES_PER_REQUEST || objectives.length === 0) return false;
+
+    await Promise.all(
+      objectives.map(async obj => {
+        // Make sure the correct userId
+        obj.UserId = userId; 
+
+        // Create a new Id if it's new
+        if(obj.ObjectiveId === "") obj.ObjectiveId = generateId();
+        else if(!isObjectiveIDValid(obj.ObjectiveId)) return false;
+        
+        const newObj:Objective = checkObjective(obj);
+
+        try {
+          const params: AWS.DynamoDB.DocumentClient.PutItemInput = {
+            TableName: objectivesTableName,
+            Item: { ...newObj },
+            ConditionExpression: 
+              "attribute_not_exists(LastModified) OR LastModified < :lastModified",
+            ExpressionAttributeValues:{
+              ":lastModified": newObj.LastModified
+            }
+          }
+          await dynamoDB.put(params).promise();
+        } catch (err:any) {
+          if (err.code !== 'ConditionalCheckFailedException') {
+            throw err;
+          }
+        }
+      })
+    )
     
     return true;
   },
 
-  // async putObjectiveItems(userId: string, items: Item[]): Promise<boolean>{ 
-  //   if (!isUserIDValid(userId)) return false;
-  //   if(items.length > MAX_ITEMS_PER_REQUEST || items.length === 0) return false;
+  //BAD pagination - each Item IDs
+  //HAS type ID - length ID - array length - injection - last modified
+  //TODO needs treatment for partial put
+  async putObjectiveItems(userId: string, items: Item[]): Promise<boolean>{ 
+    if (!isUserIDValid(userId)) return false;
+    if(items.length > MAX_ITEMS_PER_REQUEST || items.length === 0) return false;
 
-  //   await Promise.all(
-  //     items.map(async item => {
-  //       // Garanties that it's the userId verified by JWT and got from Database and replaced on UserIdObjectiveId with only the ObjectiveId provided by the body.
-  //       item.UserIdObjectiveId = userId + ((item.UserIdObjectiveId.length > 40) ? item.UserIdObjectiveId.slice(-40) : item.UserIdObjectiveId);
+    await Promise.all(
+      items.map(async item => {
+        // Garanties that it's the userId verified by JWT and got from Database and replaced on UserIdObjectiveId with only the ObjectiveId provided by the body.
+        item.UserIdObjectiveId = userId + ((item.UserIdObjectiveId.length > 40) ? item.UserIdObjectiveId.slice(-40) : item.UserIdObjectiveId);
 
-  //       if(item.ItemId === "") item.ItemId = generateId();
+        // Create new Id if it's new
+        if(item.ItemId === "") item.ItemId = generateId();
 
-  //       const newItem:Item = checkItem(item);
+        // Make sure that is a valid Item
+        const newItem:Item = checkItem(item);
 
-  //       try {
-  //         await dynamoDB.put({
-  //           TableName: itemsTableName,
-  //           Item: newItem,
-  //           ConditionExpression:
-  //             "attribute_not_exists(LastModified) OR LastModified < :lastModified",
-  //           ExpressionAttributeValues: {
-  //             ":lastModified": newItem.LastModified
-  //           }
-  //         }).promise();
-  //       } catch (err: any) {
-  //         if (err.code !== 'ConditionalCheckFailedException') {
-  //           throw err;
-  //         }
-  //       }
-  //     })
-  //   )
+        try {
+          await dynamoDB.put({
+            TableName: itemsTableName,
+            Item: newItem,
+            ConditionExpression:
+              "attribute_not_exists(LastModified) OR LastModified < :lastModified",
+            ExpressionAttributeValues: {
+              ":lastModified": newItem.LastModified
+            }
+          }).promise();
+        } catch (err: any) {
+          if (err.code !== 'ConditionalCheckFailedException') {
+            throw err;
+          }
+        }
+      })
+    )
     
-  //   return true;
-  // },
+    return true;
+  },
+
+  //BAD pagination - objectives IDs
+  //HAS type ID - length ID - array length - injection
+  async deleteObjectives(userId: string, objectives: Objective[]): Promise<Objective[]|null>{
+    log.d('[db.deleteObjectives] - start')
+    if (!isObjectiveIDValid(userId)) return null;
+    if(objectives.length > MAX_OBJECTIVES_PER_REQUEST) return null;
+
+    for (let i = 0; i < objectives.length; i++) {
+      const objective = objectives[i];
+      
+      // First delete all Items of this Objective
+      const result = await this.queryObjectiveItemList(userId+objective.ObjectiveId); // ok usar query
+      const items = (result.Items ?? []) as unknown as Item[];
+      if(result.Items && result.Items.length > 0){
+        await this.deleteObjectiveItems(userId, items);
+      }
+
+      try {
+        // Now delete Objective
+        const params: AWS.DynamoDB.DocumentClient.DeleteItemInput = {
+          TableName: objectivesTableName,
+          Key: { UserId: userId, ObjectiveId: objective.ObjectiveId }
+        };
+  
+        await dynamoDB.delete(params).promise();
+        log.d('[db.deleteObjectives] - delete ok ' + objective.Title)
+      } catch (err) {
+        log.err('[db.deleteObjectives]', 'err', err);
+      }
+    }
+    
+    return objectives;
+  },
 
   // BAD pagination - eah Item IDs
   // HAS type ID - length ID - array length - injection
@@ -281,8 +318,8 @@ const db = {
     return items;
   },
 
-  //! pagination - eah Item IDs - array length
-  ///type ID - length ID - injection
+  //BAD pagination - eah Item IDs - array length
+  //HAS type ID - length ID - injection
   async syncObjectivesList(userId: string, objectivesList: ObjectivesList, isGuest: boolean): Promise<ObjectivesList|null> {
     if (!isUserIDValid(userId)) return null;
 
@@ -303,20 +340,23 @@ const db = {
         dbItems = allItems.flat();
       }
 
-      log.d('[db.syncObjectivesList] - delete obj1 - ' + objectivesList.DeleteObjectives)
+      if(objectivesList.DeleteObjectives) log.arrd('[db.syncObjectivesList] - delete obj - ' + isGuest, objectivesList.DeleteObjectives, (o)=>{return ('[db.syncObjectivesList] - '+o.Title)})
       //- DELETE OBJECTIVES
       if (objectivesList.DeleteObjectives?.length && !isGuest) {
         const deletedObjectives = objectivesList.DeleteObjectives.filter(
           o => o && o.ObjectiveId
         );
 
+        log.arrd('[db.syncObjectivesList] - delete obj filter - ', objectivesList.DeleteObjectives, (o)=>{return ('[db.syncObjectivesList] - '+o.Title)})
+
         const deleteObjectivesResult = await Promise.all(
           deletedObjectives.map(o => this.deleteObjectives(userId, [o]))
         );
         log.d('[deleteObjectivesResult] - deleteObjectivesResult -' + deleteObjectivesResult)
       }
-      log.d('[db.syncObjectivesList] - delete obj2');
+      log.d('[db.syncObjectivesList] - delete obj - END');
 
+      if(objectivesList.DeleteItems) log.arrd('[db.syncObjectivesList] - delete items - ', objectivesList.DeleteItems, (o)=>{return o.Title})
       //- DELETE ITEMS
       if (objectivesList.DeleteItems?.length && !isGuest) {
         const deletedItems = objectivesList.DeleteItems.filter(
@@ -327,39 +367,11 @@ const db = {
           deletedItems.map(i => this.deleteObjectiveItems(userId, [i]))
         );
       }
-
-      log.d('[db.syncObjectivesList] - delete items3');
+      log.d('[db.syncObjectivesList] - delete items - END');
 
       //- PUT ITEMS
-      // if (objectivesList.Items?.length) {
-      //   const items = objectivesList.Items;
-
-      //   await Promise.all(
-      //     items.map(async item => {
-      //       if (!item || !item.UserIdObjectiveId || !item.ItemId) return;
-
-      //       const equalIt:Item|undefined = dbItems.find(
-      //         it => it.UserIdObjectiveId === item.UserIdObjectiveId && it.ItemId === item.ItemId
-      //       );
-
-      //       if (equalIt?.LastModified && item.LastModified) {
-      //         const dbDate = new Date(equalIt.LastModified);
-      //         const syncDate = new Date(item.LastModified);
-
-      //         if (!isNaN(dbDate.getTime()) && !isNaN(syncDate.getTime()) && dbDate < syncDate) {
-      //           await this.putObjectiveItems(userId, [item]);
-      //         }
-      //       } else {
-      //         await this.putObjectiveItems(userId, [item]);
-      //       }
-      //     })
-      //   );
-      // }
-
-      // log.d('[db.syncObjectivesList] - putItems4 - ', objectivesList.Items);
       if (objectivesList.Items?.length) {
         const items = objectivesList.Items;
-
         await this.putObjectiveItems(userId, items);
       }
 
@@ -368,31 +380,7 @@ const db = {
       //- PUT OBJECTIVES
       if (objectivesList.Objectives?.length) {
         const objectives = objectivesList.Objectives;
-
-        await Promise.all(
-          objectives.map(async objective => {
-            if (!objective || !objective.ObjectiveId) return;
-
-            const equalObj = dbObjectives.find(
-              o => o.ObjectiveId === objective.ObjectiveId
-            );
-
-            if (equalObj?.LastModified && objective.LastModified) {
-              const dbDate = new Date(equalObj.LastModified);
-              const syncDate = new Date(objective.LastModified);
-
-              if (
-                !isNaN(dbDate.getTime()) &&
-                !isNaN(syncDate.getTime()) &&
-                dbDate < syncDate
-              ) {
-                await this.putObjectives(userId, [objective]);
-              }
-            } else {
-              await this.putObjectives(userId, [objective]);
-            }
-          })
-        );
+        await this.putObjectives(userId, objectives);
       }
 
       log.d('[db.syncObjectivesList] - objectivesList.Objectives5 - ', objectivesList.Objectives);

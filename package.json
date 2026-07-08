@@ -8,9 +8,11 @@
     "build": "tsc",
     "sam:build": "sam build",
     "sam:deploy:sp": "sam deploy --config-env sa_east_1",
-    "sam:deploy:fr": "sam deploy --config-env eu_west_3",
+    "sam:deploy:fr:dev": "sam deploy --config-env eu_west_3_dev",
+    "sam:deploy:fr:prod": "sam deploy --config-env eu_west_3_prod",
     "deploy:sp": "npm run build && npm run sam:build && npm run sam:deploy:sp",
-    "deploy:fr": "npm run build && npm run sam:build && npm run sam:deploy:fr"
+    "deploy:fr:dev": "npm run build && npm run sam:build && npm run sam:deploy:fr:dev",
+    "deploy:fr:prod": "npm run build && npm run sam:build && npm run sam:deploy:fr:prod"
   },
   "author": "",
   "license": "ISC",

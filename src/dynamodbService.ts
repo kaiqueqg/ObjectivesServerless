@@ -24,22 +24,6 @@ const db = {
 
   // BAD pagination
   // HAS type ID - length ID - injection
-  // async queryObjectiveList(userId: string): Promise<QueryOutput> {
-  //   if (!isUserIDValid(userId)) {
-  //     throw new Error('Invalid userId');
-  //   }
-  //   const params: AWS.DynamoDB.DocumentClient.QueryInput = {
-  //     TableName: objectivesTableName,
-  //     KeyConditionExpression: "UserId = :UserId",
-  //     ExpressionAttributeValues: {
-  //       ":UserId": userId,
-  //     },
-  //     Limit: 200,
-  //   };
-
-  //   return await dynamoDB.query(params).promise();
-  // },
-
   async queryObjectiveList( userId: string, lastModified?: string): Promise<QueryOutput> {
     if (!isUserIDValid(userId)) {
       throw new Error('Invalid userId');
@@ -47,17 +31,14 @@ const db = {
 
     const params: AWS.DynamoDB.DocumentClient.QueryInput = {
       TableName: objectivesTableName,
-      KeyConditionExpression: 'UserId = :UserId',
+      IndexName: 'SyncIndex',
+      KeyConditionExpression: 'UserId = :UserId AND LastModified > :LastModified',
       ExpressionAttributeValues: {
         ':UserId': userId,
+        ':LastModified': lastModified ?? '0001-01-01T00:00:00.000Z',
       },
-      Limit: 200,
+      Limit: 200, //TODO to be revised later
     };
-
-    if (lastModified) {
-      params.FilterExpression = 'attribute_not_exists(LastModified) OR LastModified < :lastModified';
-      params.ExpressionAttributeValues = { ...params.ExpressionAttributeValues, ':lastModified': lastModified,};
-    }
 
     return await dynamoDB.query(params).promise();
   },
@@ -65,25 +46,6 @@ const db = {
   //BAD pagination
   //HAS type ID - length ID - injection
   async queryObjectiveItemList(userIdObjectiveId: string, lastModified?: string): Promise<QueryOutput> {
-    // log.d('   [db.queryObjectiveItemList] - [start] - userIdObjectiveId -', userIdObjectiveId)
-    // if (!isUserIdObjectiveIDValid(userIdObjectiveId)) {
-    //   // log.d('queryObjectiveItemList - err - Invalid userIdObjectiveId')
-    //   throw new Error('Invalid userIdObjectiveId');
-    // }
-
-    // let params: AWS.DynamoDB.DocumentClient.QueryInput = {
-    //   TableName: itemsTableName ?? '',
-    //   KeyConditionExpression: 'UserIdObjectiveId = :UserIdObjectiveId',
-    //   ExpressionAttributeValues: {
-    //     ':UserIdObjectiveId': userIdObjectiveId,
-    //   },
-    //   Limit: 200,
-    // };
-    
-    // const rtn = await dynamoDB.query(params).promise();
-    // log.d('   [db.queryObjectiveItemList] - rtn - ', rtn)
-    // return rtn;
-
     log.d('[db.queryObjectiveItemList] - [start] - userIdObjectiveId -', userIdObjectiveId);
 
     if (!isUserIdObjectiveIDValid(userIdObjectiveId)) {
@@ -91,22 +53,15 @@ const db = {
     }
 
     const params: AWS.DynamoDB.DocumentClient.QueryInput = {
-      TableName: itemsTableName ?? '',
-      KeyConditionExpression: 'UserIdObjectiveId = :UserIdObjectiveId',
+      TableName: itemsTableName,
+      IndexName: 'SyncIndex',
+      KeyConditionExpression: 'UserIdObjectiveId = :UserIdObjectiveId AND LastModified > :LastModified',
       ExpressionAttributeValues: {
         ':UserIdObjectiveId': userIdObjectiveId,
+        ':LastModified': lastModified ?? '0001-01-01T00:00:00.000Z',
       },
-      Limit: 200,
+      Limit: 200, //TODO to be revised later
     };
-
-    if (lastModified) {
-      params.FilterExpression = 'attribute_not_exists(LastModified) OR LastModified < :lastModified';
-
-      params.ExpressionAttributeValues = {
-        ...params.ExpressionAttributeValues,
-        ':lastModified': lastModified,
-      };
-    }
 
     const rtn = await dynamoDB.query(params).promise();
 
